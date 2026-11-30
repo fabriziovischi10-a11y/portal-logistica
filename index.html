@@ -23083,6 +23083,68 @@ s=>{ T.salidas=s.docs.map(d=>Object.assign({id:d.id},d.data())); sincronizar(); 
   const TG = { iniciado:false, dep:null, apt:null, fs:{}, cargando:{}, error:{}, ultimoVivo:null, timerVivo:null };
   window.__tablero = TG;
 
+  /* ===== 2026-11-30 · REPORTE SEMANAL PARA DIRECTIVOS =====
+     window.reporteSemanal() → texto para WhatsApp con la semana ANTERIOR (lunes a domingo) contra la previa.
+     Lo usa la tarea programada «reporte-semanal» (lunes 8:30 → grupo REPORTES SISTEMA). Lee lo mismo que el Tablero general
+     + las facturas de GestiEntrega de esa semana (una sola consulta). */
+  window.reporteSemanal = async function(){
+    const hoy = hoyL(), lun = addD(lunesDe(hoy), -7), dom = addD(lun, 6), lunA = addD(lun, -7), domA = addD(lun, -1);
+    const ddmm = iso => iso.slice(8,10)+'/'+iso.slice(5,7);
+    const vs = (a, b) => { if(!b) return ''; const v = Math.round((a-b)/b*100); return ' ('+(v>0?'+':'')+v+'% vs. semana anterior)'; };
+    const L = ['📊 *Reporte semanal · Portal logística*', 'Semana del '+ddmm(lun)+' al '+ddmm(dom), ''];
+    // Recepción (Parte diario: camiones recibidos) + programadas
+    try {
+      const cam = arr(G('camiones')), en = (a,b) => cam.filter(r => r.fecha>=a && r.fecha<=b), pal = a => a.reduce((t,r)=>t+N(r.pallets),0);
+      const S = en(lun,dom), A = en(lunA,domA);
+      const rp = arr(G('recepcionesProg')).filter(r => r.fecha>=lun && r.fecha<=dom), cum = rp.filter(r => r.estado==='Cumplido').length;
+      const porDep = {}; S.forEach(r => { const d = r.deposito||'—'; porDep[d] = (porDep[d]||0) + N(r.pallets); });
+      L.push('📦 *Recepción*', '• '+fN(S.length)+' camiones · '+fN(pal(S))+' pallets'+vs(pal(S), pal(A)),
+        '• Programadas: '+fN(cum)+' de '+fN(rp.length)+' cumplidas'+(rp.length? ' ('+Math.round(cum/rp.length*100)+'%)':''),
+        '• Por depósito: '+(Object.entries(porDep).sort((a,b)=>b[1]-a[1]).map(([d,p])=>d+' '+fN(p)+' pl').join(' · ')||'—'));
+      if (typeof repPisoDatos !== 'undefined' && repPisoDatos) {
+        const viejos = ['15','1','3'].map(d => Object.values(repPisoDatos[d]||{}).filter(p => (Date.now()-Date.parse(p.s))/36e5 > 48).length);
+        L.push('• Pallets con más de 48 h en el piso (ahora): Dep 15 '+viejos[0]+' · Dep 1 '+viejos[1]+' · Dep 3 '+viejos[2]);
+      }
+      L.push('');
+    } catch(e) { L.push('📦 Recepción: sin datos ('+e.message+')', ''); }
+    // Transporte (TMS)
+    try {
+      const T = window.__tmsDatos || {}; const act = (T.salidas||[]).filter(s => s.estado!=='Anulada');
+      const kmDe = s => N(s.kmViaje) || ((N(s.kmRegreso)>N(s.kmSalida) && N(s.kmSalida)) ? N(s.kmRegreso)-N(s.kmSalida) : 0);
+      const fin = (a,b) => act.filter(s => s.fecha>=a && s.fecha<=b && s.estado==='Finalizada');
+      const F = fin(lun,dom), FA = fin(lunA,domA), km = F.reduce((t,s)=>t+kmDe(s),0), lit = F.reduce((t,s)=>t+N(s.litrosViaje),0);
+      const kmL = F.filter(s=>N(s.litrosViaje)>0).reduce((t,s)=>t+kmDe(s),0);
+      L.push('🚚 *Transporte*', '• '+fN(F.length)+' viajes finalizados'+vs(F.length, FA.length)+' · '+fN(km)+' km',
+        '• Preventa '+F.filter(s=>s.canal==='Preventa').length+' · Sucursales '+F.filter(s=>s.canal==='Sucursales').length+(lit? ' · rendimiento '+fN(kmL/lit,2)+' km/l':''), '');
+    } catch(e) { L.push('🚚 Transporte: sin datos', ''); }
+    // Entregas y cobranza (GestiEntrega)
+    try {
+      const fsE = await fsEntregas();
+      const inv = await fsE.collection('entregas').doc('datos').collection('invoices').where('serviceDate','>=',lun).where('serviceDate','<=',dom).get();
+      const fac = inv.docs.map(d=>d.data()).filter(x => N(x.amount) >= 0);
+      const ent = fac.filter(x=>x.status==='delivered'), rech = fac.filter(x=>x.status==='issue');
+      const netoDe = x => (x.netAmount!=null && x.netAmount!=='') ? N(x.netAmount) : N(x.amount)-N(x.discountAmount);
+      let neto=0, efe=0, tr=0, ch=0, cta=0;
+      ent.forEach(x => { const n = netoDe(x); neto += n; efe += N(x.cashAmount); tr += N(x.transferAmount); ch += sumaCheques(x.checkAmounts);
+        cta += (x.paymentMethod==='account' && !N(x.accountAmount)) ? n : N(x.accountAmount); });
+      L.push('🧾 *Entregas y cobranza*', '• '+fN(ent.length)+' de '+fN(fac.length)+' facturas entregadas'+(fac.length?' ('+Math.round(ent.length/fac.length*100)+'%)':'')+' · '+fN(rech.length)+' rechazadas',
+        '• Entregado: '+fM(neto)+' · efectivo '+fM(efe)+' · transferencia '+fM(tr)+' · cheques '+fM(ch)+' · cuenta corriente '+fM(cta), '');
+    } catch(e) { L.push('🧾 Entregas: sin datos ('+(e.message||e.code)+')', ''); }
+    // Picking
+    try {
+      if (TG.pk === undefined || TG.pkArch === undefined) { const [p1, p2] = await Promise.all([db.ref('picking/pedidos').once('value'), db.ref('picking/archivo').orderByKey().limitToLast(80).once('value')]); TG.pk = TG.pk || p1.val() || {}; TG.pkArch = TG.pkArch || p2.val() || {}; }
+      const P = Object.assign({}, TG.pkArch || {}, TG.pk || {});
+      const peds = Object.values(P).filter(p => p && p.pasillos && String(p.fecha||'')>=lun && String(p.fecha||'')<=dom);
+      if (peds.length) { const falt = peds.reduce((t,p)=>t+pkParciales(p).length,0), err = peds.reduce((t,p)=>t+pkErrCtl(p).length,0);
+        L.push('🧺 *Picking*', '• '+fN(peds.length)+' pedidos preparados · '+fN(falt)+' renglones con faltante · '+fN(err)+' errores de conteo en el control', ''); }
+    } catch(e) {}
+    // Flota y combustible (mes en curso, del caché del Tablero)
+    try { const d = (TG.combustible && TG.combustible.datos) || ((await db.ref('tablero/cache/combustible').once('value')).val() || {}).datos;
+      if (d && d.litrosMes) L.push('⛽ *Combustible (mes)*', '• '+fN(d.litrosMes)+' litros · '+fM(d.importeMes)+(d.kmlFlota? ' · '+fN(d.kmlFlota,2)+' km/l promedio':'')+((d.alertas||[]).length? ' · '+d.alertas.length+' camiones con consumo alto':''), ''); } catch(e) {}
+    L.push('Detalle: Tablero general del Parte diario.');
+    return L.join('\n');
+  };
+
   // ── utilidades ────────────────────────────────────────────────
   const pad = n => String(n).padStart(2,'0');
   const isoL = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
