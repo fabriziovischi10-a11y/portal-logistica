@@ -2896,6 +2896,15 @@
       <div id="rep-etq-body"><p style="color:var(--text3);font-size:13px;">Cargando…</p></div>
     </div>
 
+    <div class="card" id="rep-piso-card">
+      <div class="card-title" style="flex-wrap:wrap;gap:8px"><span class="dot" style="background:#dc2626"></span>Pallets en el piso de recepción
+        <span class="info-ico" onclick="mostrarInfoTarjeta(this,event)"
+          data-info-title="Pallets en el piso de recepción"
+          data-info-body="Lo que está ahora en las ubicaciones de recepción del WMS (REBAL1501 = Dep. 15, REBAL01 = Dep. 1, REBAL02 = Dep. 3), es decir, mercadería recibida que todavía no se ubicó. La PC del depósito lo revisa cada 10 minutos y anota desde cuándo está cada pallet ahí y cuándo sale (se ubica o se mueve). Amarillo: más de 24 h en el piso. Rojo: más de 48 h. El registro empezó el 27/11/2026 a las 9:24: lo que ya estaba antes figura «desde antes del 27/11».">i</span>
+      </div>
+      <div id="rep-piso-body"><p style="color:var(--text3);font-size:13px;">Cargando…</p></div>
+    </div>
+
     <div class="card">
       <div class="card-title"><span class="dot" style="background:#38a169"></span>Cumplimiento del mes
         <span class="info-ico" onclick="mostrarInfoTarjeta(this,event)"
@@ -13043,7 +13052,57 @@ function repRender() {
   repRenderCumplimiento();
   repRenderComparativa(window.__repX);
   repEtqRender();
+  repPisoRender();
 }
+
+// ===== 2026-11-30: PALLETS EN EL PISO DE RECEPCIÓN (REBAL1501 / REBAL01 / REBAL02) =====
+// wms_piso/<dep>/p<paleta> = { u, s (desde cuándo está ahí), i:[{c,n,q}] } y wms_piso_salidas/<día>/<dep>_p<paleta> = { s, f, d }
+// los sube la tarea de la PC del depósito (depositos-3d/.claude/etiquetado.ps1 · Registrar-Piso).
+let repPisoDatos = null, repPisoSal = null, repPisoRef = false, repPisoAbierto = false;
+const REP_PISO_BASE = '2026-11-27T09:25';
+const REP_PISO_DEPS = [['15', 'Depósito 15', 'REBAL1501', '#0891b2'], ['1', 'Depósito 1', 'REBAL01', '#7c3aed'], ['3', 'Dep. 3 · Parque Logístico', 'REBAL02', '#d97706']];
+function repPisoToggle() { repPisoAbierto = !repPisoAbierto; repPisoRender(); }
+function repPisoHoras(desde) { const d = new Date(desde); return isNaN(d) ? 0 : (Date.now() - d) / 36e5; }
+function repPisoHace(h) { return h < 1 ? Math.round(h * 60) + ' min' : h < 48 ? Math.round(h) + ' h' : Math.floor(h / 24) + ' días'; }
+function repPisoRender() {
+  const body = document.getElementById('rep-piso-body'); if (!body) return;
+  if (!repPisoRef && typeof db !== 'undefined' && db) {
+    repPisoRef = true;
+    db.ref('wms_piso').on('value', sn => { repPisoDatos = sn.val() || {}; repPisoRender(); }, e => { console.error('wms_piso', e); repPisoDatos = {}; repPisoRender(); });
+    const desde = new Date(Date.now() - 7 * 864e5).toLocaleDateString('en-CA');
+    db.ref('wms_piso_salidas').orderByKey().startAt(desde).on('value', sn => { repPisoSal = sn.val() || {}; repPisoRender(); }, e => { console.error('wms_piso_salidas', e); repPisoSal = {}; repPisoRender(); });
+  }
+  if (repPisoDatos === null) { body.innerHTML = '<p style="color:var(--text3);font-size:13px;">Cargando…</p>'; return; }
+  const fN0 = n => (Number(n) || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+  const sal = []; Object.values(repPisoSal || {}).forEach(dia => Object.values(dia || {}).forEach(x => { if (x && x.s > REP_PISO_BASE && x.f) sal.push(x); }));
+  const grupos = REP_PISO_DEPS.map(([k, nom, ub, col]) => {
+    const P = Object.entries(repPisoDatos[k] || {}).map(([id, p]) => Object.assign({ id: id.replace(/^p/, ''), h: repPisoHoras(p.s), viejo: String(p.s || '') <= REP_PISO_BASE }, p));
+    const S = sal.filter(x => x.d === k).map(x => (new Date(x.f) - new Date(x.s)) / 36e5).filter(h => h >= 0);
+    return { k, nom, ub, col, P, prom: S.length ? S.reduce((a, b) => a + b, 0) / S.length : null, nSal: S.length };
+  });
+  let h = '<div class="rep-etq-grid">' + grupos.map(g => {
+    const a24 = g.P.filter(p => p.h > 24 && p.h <= 48).length, a48 = g.P.filter(p => p.h > 48).length;
+    const col = a48 ? '#dc2626' : a24 ? '#e67e22' : '#16a34a';
+    return '<div class="rep-etq-dep" style="--c:' + g.col + '"><h4>' + repEsc(g.nom) + ' <span style="opacity:.6;font-weight:500">· ' + g.ub + '</span></h4><div class="rep-etq-nums">'
+      + '<div><small>En el piso</small><b>' + fN0(g.P.length) + ' pl</b></div>'
+      + '<div><small>Más de 48 h</small><b style="color:' + (a48 ? '#dc2626' : 'inherit') + '">' + fN0(a48) + ' pl</b></div></div>'
+      + '<div class="rep-etq-dif" style="--c:' + col + '">' + (a48 ? a48 + ' pallets sin ubicar hace más de 2 días' : a24 ? a24 + ' pallets con más de 24 h' : g.P.length ? '✓ Todo con menos de 24 h' : 'Piso vacío') + '</div>'
+      + '<div class="rep-cmp-sub" style="margin-top:3px">' + (g.prom != null ? 'Tiempo promedio hasta ubicar (7 días): <strong>' + repPisoHace(g.prom) + '</strong> · ' + g.nSal + ' pallets' : 'Tiempo promedio hasta ubicar: se calcula con los pallets que vayan saliendo') + '</div></div>';
+  }).join('') + '</div>';
+  if (repPisoDatos.at) h += '<p class="rep-cmp-sub" style="margin:6px 0 0">Datos del WMS de las ' + repEsc(String(repPisoDatos.at).slice(11, 16)) + ' (' + repEsc(String(repPisoDatos.at).slice(8, 10) + '/' + String(repPisoDatos.at).slice(5, 7)) + ')</p>';
+  h += '<button type="button" class="rep-cmp-tg" onclick="repPisoToggle()" aria-expanded="' + repPisoAbierto + '"><span class="ar">▾</span>' + (repPisoAbierto ? 'Ocultar detalle' : 'Ver pallets con más de 24 h en el piso') + '</button>';
+  if (repPisoAbierto) {
+    h += '<div class="rep-cmp-det">' + grupos.map(g => {
+      const L = g.P.filter(p => p.h > 24).sort((a, b) => b.h - a.h || Number(a.id) - Number(b.id));
+      if (!L.length) return '';
+      return '<h4 style="margin:14px 0 6px;font-size:12.5px;color:' + g.col + '">' + repEsc(g.nom) + ' · ' + L.length + ' pallets</h4><div style="overflow-x:auto;max-height:420px"><table class="rep-cmp-tbl"><thead><tr><th>Pallet</th><th>Producto</th><th>Unidades</th><th>En el piso</th></tr></thead><tbody>'
+        + L.map(p => '<tr><td><strong>' + repEsc(p.id) + '</strong></td><td>' + repEsc((p.i || []).map(it => it.n).join(' / ')) + '<div class="rep-cmp-sub">' + repEsc((p.i || []).map(it => it.c).join(', ')) + '</div></td><td>' + fN0((p.i || []).reduce((t, it) => t + (Number(it.q) || 0), 0)) + '</td><td style="color:' + (p.h > 48 ? '#dc2626' : '#e67e22') + ';white-space:nowrap">' + (p.viejo ? 'desde antes del 27/11' : 'hace ' + repPisoHace(p.h)) + '</td></tr>').join('')
+        + '</tbody></table></div>';
+    }).join('') + '</div>';
+  }
+  body.innerHTML = h;
+}
+setInterval(() => { if (document.getElementById('rep-piso-body')) repPisoRender(); }, 5 * 60000);
 
 // KPIs + donut de cumplimiento del mes visible (repMesActual) — mismos
 // datos ya cargados en recepcionesProg, sin nueva consulta a Firebase.
