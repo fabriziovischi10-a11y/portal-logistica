@@ -12841,7 +12841,9 @@ function repInit() {
 function repPoblarDatalist() {
   const seen = new Set();
   const combined = [];
-  REP_STATIC_PROVEEDORES.concat(repCustomProveedores).forEach(p => {
+  const maestro = window.ProvPortal ? ProvPortal.lista().map(p => p.nombre) : [];
+  (maestro.length ? maestro : REP_STATIC_PROVEEDORES).concat(repCustomProveedores).forEach(p => {
+    if (maestro.length && ProvPortal.canon(p) && !maestro.includes(p)) return; // variantes del mismo proveedor: solo el nombre oficial
     const key = p.trim().toLowerCase();
     if (!seen.has(key)) { seen.add(key); combined.push(p.trim()); }
   });
@@ -12901,6 +12903,7 @@ function repProvTokens(p) {
   return String(p || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').split(/\s+/).filter(t => t.length >= 3 && !REP_STOP.has(t));
 }
 function repMismoProv(a, b) {
+  if (window.ProvPortal && ProvPortal.lista().length) { const A = ProvPortal.canon(a), B = ProvPortal.canon(b); if (A && B) return A.id === B.id; }
   const A = repProvTokens(a), B = repProvTokens(b);
   const ca = String(a || "").normalize("NFD").replace(/[^A-Za-z0-9]+/g, "").toUpperCase(), cb = String(b || "").normalize("NFD").replace(/[^A-Za-z0-9]+/g, "").toUpperCase();
   if (ca.length >= 3 && cb.length >= 3 && (ca.startsWith(cb) || cb.startsWith(ca))) return true; // abreviados: «SC J» = «SC JOHNSON»
@@ -13296,7 +13299,7 @@ function repCerrarForm() {
 }
 
 // 2026-11-26: alta explícita de proveedores nuevos desde el formulario (quedan en recepciones_dep_proveedores y salen en la lista)
-function repProvExiste(nombre) { const k = String(nombre || '').trim().toLowerCase(); return !!k && REP_STATIC_PROVEEDORES.concat(repCustomProveedores).some(p => String(p).trim().toLowerCase() === k); }
+function repProvExiste(nombre) { const k = String(nombre || '').trim().toLowerCase(); if (k && window.ProvPortal && ProvPortal.lista().length && ProvPortal.canon(nombre)) return true; return !!k && REP_STATIC_PROVEEDORES.concat(repCustomProveedores).some(p => String(p).trim().toLowerCase() === k); }
 function repProvHint() {
   const el = document.getElementById('rep-prov-hint'), v = document.getElementById('rep_proveedor').value.trim();
   if (!el) return; if (!v || repProvExiste(v)) { el.style.display = 'none'; return; }
@@ -13313,6 +13316,7 @@ function repNuevoProvCrear() {
   if (nombre.length < 2) { toast('Escribí el nombre del proveedor', 'error'); inp.focus(); return; }
   const sel = () => { document.getElementById('rep_proveedor').value = nombre; repNuevoProvCerrar(); repProvHint(); document.getElementById('rep_producto').focus(); };
   if (repProvExiste(nombre)) { toast('Ese proveedor ya existe: quedó elegido'); sel(); return; }
+  if (window.ProvPortal && ProvPortal.lista().length) ProvPortal.agregar(nombre).catch(e => console.warn('lista única de proveedores', e)); // también a la lista compartida con el TMS
   fbSaveRecepcionProveedor(nombre).then(() => { repPoblarDatalist(); sel(); toast('✓ Proveedor «' + nombre + '» creado'); })
     .catch(() => { repCustomProveedores = repCustomProveedores.filter(p => p !== nombre); toast('No se pudo crear el proveedor. Revisá la conexión.', 'error'); });
 }
@@ -22558,6 +22562,7 @@ function enviosRenderDonut(canvasId, legendId, unidadesSuc, unidadesPrev) {
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=8" data-app="parte" data-conecta="logistica,entregas"></script>
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/proveedores-portal.js?v=1"></script>
 <script>
 /* Secciones del Parte diario que puede ver cada usuario (se eligen en la Torre de control → Usuarios).
    Sin restricción (o administrador) se ve todo, como siempre. */
@@ -22736,6 +22741,8 @@ function enviosRenderDonut(canvasId, legendId, unidadesSuc, unidadesPrev) {
       const fs=new firebase.firestore.Firestore(app,modular);
       try{ fs.settings({experimentalAutoDetectLongPolling:true,merge:true}); }catch(e){}
       window.__tmsFs=fs; // el Tablero general reusa esta conexión para sus lecturas cacheadas
+      // Lista única de proveedores (2026-11-30, compartida con el TMS): sugerencias del formulario y cruce programado vs. recibido
+      if(window.ProvPortal){ProvPortal.alCambiar=()=>{try{repPoblarDatalist();repRender();}catch(e){}};ProvPortal.cargar(fs);}
       const mapa=k=>s=>{ T[k]={}; s.docs.forEach(d=>T[k][d.id]=d.data()); sincronizar(); };
       ["choferes","personal","camiones","sucursales","zonas"].forEach(k=>fs.collection(RAIZ+k).onSnapshot(mapa(k),e=>console.error("TMS",k,e)));
       fs.collection(RAIZ+"recepciones").where("fecha",">=",DESDE).onSnapshot(s=>{ T.recepciones=s.docs.map(d=>Object.assign({id:d.id},d.data())); sincronizar(); },
