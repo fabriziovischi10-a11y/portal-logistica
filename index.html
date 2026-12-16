@@ -5751,6 +5751,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>
+// Fecha local (Argentina) en formato AAAA-MM-DD. Antes se usaba toISOString(), que da la fecha de Londres: después de las 21 h saltaba a mañana. (2026-12-16)
+function isoLocal(d){ d = d instanceof Date ? d : new Date(d); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 // ============================
 const PRODUCTOS = [
   {codigo:"10115",codbar:"7790060023684",desc:"ACEITE COCINERO X 1.5 LT GIRASOL"},
@@ -10662,7 +10664,7 @@ function calcularClaveSemana(ts) {
   const dia = (d.getDay() + 6) % 7; // 0 = lunes ... 6 = domingo
   d.setDate(d.getDate() - dia);
   d.setHours(0,0,0,0);
-  return d.toISOString().split('T')[0];
+  return isoLocal(d);
 }
 
 // Config (declaradas aqui para evitar "Cannot access before initialization")
@@ -10875,7 +10877,7 @@ let kpiResultWired = false;
 const kpiOpCharts = {};
 
 // ---- utilidades ----
-function kpiOpHoy(){ return new Date().toISOString().split('T')[0]; }
+function kpiOpHoy(){ return isoLocal(new Date()); }
 function kpiOpPad2(n){ return n < 10 ? '0'+n : ''+n; }
 function kpiOpMonthKeyOf(iso){ return iso.slice(0,7); }
 function kpiOpAddMonths(monthKey, delta){
@@ -11629,7 +11631,7 @@ function sucAplicarSemanaActual() {
 function fechaDesdeSemana(semanaKey, diaIdx) {
   const d = new Date(semanaKey + 'T00:00:00');
   d.setDate(d.getDate() + diaIdx);
-  return d.toISOString().split('T')[0];
+  return isoLocal(d);
 }
 
 // Aplana TODAS las semanas de recorridos en un solo array (para
@@ -11753,7 +11755,7 @@ function fbDeleteProductoExtra(item) {
 // INIT
 // ============================
 document.addEventListener('DOMContentLoaded', () => {
-  const hoy = new Date().toISOString().split('T')[0];
+  const hoy = isoLocal(new Date());
   document.getElementById('c_fecha').value = hoy;
   document.getElementById('c_hora').value = new Date().toTimeString().slice(0,5);
   document.getElementById('bd_fecha').value = hoy;
@@ -12137,7 +12139,7 @@ function mostrarInfoTarjeta(el, evt) {
   const tablaEl = document.getElementById('cardinfo-tabla');
   if (el.hasAttribute('data-info-camiones')) {
     const filtroDep = el.getAttribute('data-info-camiones');
-    const hoy = new Date().toISOString().split('T')[0];
+    const hoy = isoLocal(new Date());
     const lista = (typeof camiones !== 'undefined' ? camiones : [])
       .filter(r => r.fecha === hoy && (filtroDep === '' || r.deposito === filtroDep))
       .sort((a,b) => (a.hora||'').localeCompare(b.hora||''));
@@ -12552,7 +12554,7 @@ function guardarCamion() {
   document.getElementById('c_pallets').value = '';
   document.getElementById('c_pallets_dev').value = '';
   document.getElementById('c_pallets_vale').value = '';
-  const hoy = new Date().toISOString().split('T')[0];
+  const hoy = isoLocal(new Date());
   document.getElementById('c_fecha').value = hoy;
   document.getElementById('c_hora').value = new Date().toTimeString().slice(0,5);
 }
@@ -12565,7 +12567,7 @@ function renderCamiones() {
   if (filtDep) data = data.filter(r => r.deposito === filtDep);
 
   // Contador en vivo del día filtrado (o de hoy si no hay filtro de fecha)
-  const hoy = new Date().toISOString().split('T')[0];
+  const hoy = isoLocal(new Date());
   const fechaRef = filtFecha || hoy;
   const countHoy = camiones.filter(r => r.fecha === fechaRef).length;
   const countEl = document.getElementById('registros-hoy-count');
@@ -12600,7 +12602,7 @@ function renderCamiones() {
 }
 
 function mostrarHoyCamiones() {
-  const hoy = new Date().toISOString().split('T')[0];
+  const hoy = isoLocal(new Date());
   document.getElementById('filtro-fecha-camiones').value = hoy;
   document.getElementById('filtro-dep-camiones').value = '';
   renderCamiones();
@@ -12619,7 +12621,7 @@ function limpiarFiltrosCamiones() {
 }
 
 function updateStats() {
-  const hoy = new Date().toISOString().split('T')[0];
+  const hoy = isoLocal(new Date());
   const hoyData = camiones.filter(r => r.fecha === hoy);
   document.getElementById('stat-hoy').textContent = hoyData.length;
   document.getElementById('stat-fecha-hoy').textContent = hoy;
@@ -13721,7 +13723,7 @@ let rechazoPVData = [];
 function openRechazoPVForm() {
   tmpItemsRechazoPV = [];
   renderListaRechazoPV();
-  const hoy = new Date().toISOString().split('T')[0];
+  const hoy = isoLocal(new Date());
   document.getElementById('rpv_fecha').value = hoy;
   document.getElementById('rpv_chofer').value = '';
   document.getElementById('rpv_zona').value = '';
@@ -13991,8 +13993,8 @@ function fechasSyncDesdeInput(origenPrefijo) {
   fechasSyncRenderTodo();
 }
 function fechasSyncPeriodo(dias) {
-  const hoy   = new Date().toISOString().split('T')[0];
-  const desde = new Date(Date.now() - (dias - 1) * 86400000).toISOString().split('T')[0];
+  const hoy   = isoLocal(new Date());
+  const desde = isoLocal(new Date(Date.now() - (dias - 1) * 86400000));
   fechasSyncSetInputs(desde, hoy);
   fechasSyncMarcarPeriodoActivo(dias);
   fechasSyncRenderTodo();
@@ -14003,7 +14005,7 @@ function fechasSyncPeriodo(dias) {
 // las 3 pestañas se unifica todo con ese mismo criterio (fecha más antigua
 // → hoy), que en la práctica filtra exactamente igual que "sin rango".
 function fechasSyncTodoElHistorial() {
-  const hoy   = new Date().toISOString().split('T')[0];
+  const hoy   = isoLocal(new Date());
   const desde = histFechaMasAntigua();
   fechasSyncSetInputs(desde, hoy);
   fechasSyncMarcarPeriodoActivo('todo');
@@ -14025,7 +14027,7 @@ function histFechaMasAntigua() {
   recTodosLosItems().forEach(r => r.fechaReal && fechas.push(r.fechaReal));
   sucTodosLosItems().forEach(r => r.fechaReal && fechas.push(r.fechaReal));
   fechas.sort();
-  return fechas[0] || new Date().toISOString().split('T')[0];
+  return fechas[0] || isoLocal(new Date());
 }
 
 function histLimpiarFiltro() {
@@ -14052,7 +14054,7 @@ function histFiltrarPorTs(arr) {
   const {desde, hasta} = histGetRango();
   if (!desde && !hasta) return arr;
   return arr.filter(r => {
-    const f = r.fechaReal || (r.ts ? new Date(r.ts).toISOString().split('T')[0] : null);
+    const f = r.fechaReal || (r.ts ? isoLocal(new Date(r.ts)) : null);
     if (!f) return false;
     if (desde && f < desde) return false;
     if (hasta && f > hasta) return false;
@@ -14065,8 +14067,8 @@ function dashInit() {
   const desdeEl = document.getElementById('dash-fecha-desde');
   const hastaEl = document.getElementById('dash-fecha-hasta');
   if (!desdeEl.value || !hastaEl.value) {
-    const hoy = new Date().toISOString().split('T')[0];
-    const hace14 = new Date(Date.now() - 13 * 86400000).toISOString().split('T')[0];
+    const hoy = isoLocal(new Date());
+    const hace14 = isoLocal(new Date(Date.now() - 13 * 86400000));
     desdeEl.value = hace14;
     hastaEl.value = hoy;
     dashMarcarPeriodoActivo(14);
@@ -14266,7 +14268,7 @@ function histRenderPlanillaResumen() {
   const hoy = new Date();
   const lunes = new Date(hoy);
   lunes.setDate(hoy.getDate() - ((hoy.getDay()+6)%7));
-  const semanaKey = lunes.toISOString().split('T')[0];
+  const semanaKey = isoLocal(lunes);
   const semana = (plData[semanaKey] || {});
 
   let totalOk=0, totalParcial=0, totalPend=0, totalTotal=0;
@@ -14582,7 +14584,7 @@ function exportarCSV() {
   const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'logistica_' + new Date().toISOString().split('T')[0] + '.csv';
+  a.download = 'logistica_' + isoLocal(new Date()) + '.csv';
   a.click();
   toast('✓ CSV exportado');
 }
@@ -14650,7 +14652,7 @@ function exportarExcel() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rowsSuc), 'Sucursales');
   }
 
-  XLSX.writeFile(wb, 'logistica_' + new Date().toISOString().split('T')[0] + '.xlsx');
+  XLSX.writeFile(wb, 'logistica_' + isoLocal(new Date()) + '.xlsx');
   toast('✓ Excel exportado');
 }
 
@@ -14994,7 +14996,7 @@ function fvEliminar(id) {
   // Guardar en Firebase como dado de baja
   db.ref('flota_venc_bajas/' + id).set({
     ...v,
-    fechaBaja: new Date().toISOString().split('T')[0],
+    fechaBaja: isoLocal(new Date()),
     ts: Date.now()
   }).then(() => {
     if (v.custom) {
@@ -15353,7 +15355,7 @@ function snEliminar(id) {
 
   db.ref('senasa_venc_bajas/' + id).set({
     ...v,
-    fechaBaja: new Date().toISOString().split('T')[0],
+    fechaBaja: isoLocal(new Date()),
     ts: Date.now()
   }).then(() => {
     if (v.custom) {
@@ -15884,7 +15886,7 @@ function recInit() {
   const hoy = new Date();
   const lunes = new Date(hoy);
   lunes.setDate(hoy.getDate() - ((hoy.getDay()+6)%7));
-  document.getElementById('rec-fechaInicio').value = lunes.toISOString().split('T')[0];
+  document.getElementById('rec-fechaInicio').value = isoLocal(lunes);
   recActualizarSemana(); // fija recSemanaKey, aplica datos y renderiza tabla/stats/uso
   recPoblarSelects();
   recRenderPersonal();
@@ -16391,7 +16393,7 @@ function cfgExportarExcel() {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(CFG_ZONAS.map(z => ({Nombre: z.nombre||'', Lugares: z.lugares||'', Km: z.km||''}))), 'Zonas');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(CFG_PROVEEDORES.map(n => ({Nombre: n}))), 'Proveedores');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(CFG_SUCURSALES.map(n => ({Nombre: n}))), 'Sucursales');
-  XLSX.writeFile(wb, 'datos_maestros_' + new Date().toISOString().split('T')[0] + '.xlsx');
+  XLSX.writeFile(wb, 'datos_maestros_' + isoLocal(new Date()) + '.xlsx');
   toast('✓ Excel exportado');
 }
 
@@ -16665,7 +16667,7 @@ function sucInit() {
   const hoy = new Date();
   const lunes = new Date(hoy);
   lunes.setDate(hoy.getDate() - ((hoy.getDay()+6)%7));
-  document.getElementById('suc-fechaInicio').value = lunes.toISOString().split('T')[0];
+  document.getElementById('suc-fechaInicio').value = isoLocal(lunes);
   sucActualizarSemana(); // fija sucSemanaKey, aplica datos y renderiza tabla/stats/uso
   sucPoblarSelects();   // always repopulate with latest CFG data
   sucRenderPersonal();
@@ -16982,7 +16984,7 @@ function planillaInit() {
   const hoy = new Date();
   const lunes = new Date(hoy);
   lunes.setDate(hoy.getDate() - ((hoy.getDay()+6)%7));
-  plSemanaKey = lunes.toISOString().split('T')[0];
+  plSemanaKey = isoLocal(lunes);
   document.getElementById('pl-semana').value = plSemanaKey;
   planillaRender(); // renderiza inmediatamente aunque Firebase no haya respondido aun
   enviosRenderTodo(); // tarjeta de envíos del mes — necesita el canvas visible para dibujar bien
@@ -17370,7 +17372,7 @@ function rptRangoDias(desde, hasta) {
   let cur = new Date(desde + 'T00:00:00');
   const fin = new Date(hasta + 'T00:00:00');
   while (cur <= fin) {
-    dias.push(cur.toISOString().split('T')[0]);
+    dias.push(isoLocal(cur));
     cur.setDate(cur.getDate() + 1);
   }
   return dias;
@@ -17799,8 +17801,8 @@ function rptRenderAll() {
   // mostrar variación % en las KPIs principales y darle más profesionalismo
   // al dashboard sin tener que ir a buscar el dato manualmente.
   const diasRango = data.length;
-  const prevHasta = new Date(new Date(desde+'T00:00:00').getTime() - 86400000).toISOString().split('T')[0];
-  const prevDesde = new Date(new Date(desde+'T00:00:00').getTime() - diasRango*86400000).toISOString().split('T')[0];
+  const prevHasta = isoLocal(new Date(new Date(desde+'T00:00:00').getTime() - 86400000));
+  const prevDesde = isoLocal(new Date(new Date(desde+'T00:00:00').getTime() - diasRango*86400000));
   const prevData  = rptGetDatosPorFecha(prevDesde, prevHasta);
   rptRenderKPIs(data, prevData);
   rptRenderStatSparklines(data);
@@ -18969,7 +18971,7 @@ function empRenderCalendar() {
   let offsetInicio = (primerDia.getDay() + 6) % 7;
 
   const hoy = new Date();
-  const hoyKey = hoy.toISOString().split('T')[0];
+  const hoyKey = isoLocal(hoy);
 
   const semana = empData[empMonthKey] || {};
 
@@ -22632,7 +22634,7 @@ function enviosRenderDonut(canvasId, legendId, unidadesSuc, unidadesPrev) {
     const cfg=isNaN(num)?null:listaZonas().find(c=>parseInt(c.nombre,10)===num);
     return cfg||{nombre:(isNaN(num)?"":num+" ")+String(z.nombre||"").toUpperCase(),lugares:z.nombre||"",km:0};
   }
-  function lunesDe(iso){ const d=new Date(iso+"T00:00:00"); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d.toISOString().split("T")[0]; }
+  function lunesDe(iso){ const d=new Date(iso+"T00:00:00"); d.setDate(d.getDate()-((d.getDay()+6)%7)); return isoLocal(d); }
   function ubicar(fecha){ const dow=new Date(fecha+"T00:00:00").getDay(); return dow===0?null:{dia:(dow+6)%7,semanaKey:lunesDe(fecha)}; } // el Parte diario no tiene domingo
   const estable=o=>JSON.stringify(Object.keys(o).sort().reduce((a,k)=>(a[k]=o[k],a),{}));
   const n2=v=>(v===null||v===undefined||v==="")?"":String(v);
@@ -22687,7 +22689,7 @@ function enviosRenderDonut(canvasId, legendId, unidadesSuc, unidadesPrev) {
   // Nov. 2026: solo se sincronizan las últimas semanas (antes se leían hasta 1000 viajes y 1000 recepciones en cada
   // apertura del Parte diario y se agotaba el cupo gratis de lecturas del TMS). Lo anterior a DESDE queda como está.
   const DIAS_SYNC=21;
-  const DESDE=(()=>{ const d=new Date(); d.setDate(d.getDate()-DIAS_SYNC); return d.toISOString().split("T")[0]; })();
+  const DESDE=(()=>{ const d=new Date(); d.setDate(d.getDate()-DIAS_SYNC); return isoLocal(d); })();
   const SEM_DESDE=lunesDe(DESDE);
   // Nov. 2026: Entrega de Sucursales y el Dashboard arman sus vistas con estas mismas traducciones TMS → Parte diario.
   window.__tmsHelp={sucursal,vehiculo,persona,SEM_DESDE,RAIZ,SUC_MAP,norm};
