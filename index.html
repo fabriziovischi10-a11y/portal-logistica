@@ -11659,6 +11659,8 @@ function sucTodosLosItems() {
 }
 
 // ── Firebase write helpers ────────────────────────────────────────────────────
+// 2026-12-18: escapa texto escrito por usuarios antes de pintarlo como HTML
+function escH(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function fbSaveCamion(registro) {
   return db.ref('camiones/' + registro.id).set(registro);
 }
@@ -11684,7 +11686,12 @@ function fbSaveRecepcionEmails() {
 }
 function fbSaveRecepcionProveedor(nombre) {
   repCustomProveedores.push(nombre);
-  return db.ref('recepciones_dep_proveedores').set(repCustomProveedores);
+  // 2026-12-18: se agrega sobre la lista que está en la base (transacción), así dos equipos no se pisan
+  return db.ref('recepciones_dep_proveedores').transaction(actual => {
+    const lista = Array.isArray(actual) ? actual.slice() : (actual ? Object.values(actual) : []);
+    if (!lista.includes(nombre)) lista.push(nombre);
+    return lista;
+  });
 }
 function fbSaveBajaPV(registros) {
   const updates = {};
@@ -12151,7 +12158,7 @@ function mostrarInfoTarjeta(el, evt) {
       const filas = lista.map(r => `
         <tr>
           <td style="padding:5px 6px;">${r.hora || '—'}</td>
-          <td style="padding:5px 6px;">${r.patente || '—'}</td>
+          <td style="padding:5px 6px;">${escH(r.patente || '—')}</td>
           <td style="padding:5px 6px;">${r.transportista || '—'}</td>
           <td style="padding:5px 6px;text-align:center;">${r.pallets || 0}</td>
           <td style="padding:5px 6px;text-align:center;">${r.palletsdev || 0}</td>
@@ -12306,7 +12313,7 @@ function mostrarCamionesDepositoProveedorDetalle(deposito, proveedor) {
       <tr>
         <td style="padding:5px 6px;">${r.fecha || '—'}</td>
         <td style="padding:5px 6px;">${r.hora || '—'}</td>
-        <td style="padding:5px 6px;">${r.patente || '—'}</td>
+        <td style="padding:5px 6px;">${escH(r.patente || '—')}</td>
         <td style="padding:5px 6px;text-align:center;">${r.pallets || 0}</td>
         <td style="padding:5px 6px;text-align:center;">${r.palletsdev || 0}</td>
         <td style="padding:5px 6px;text-align:center;">${r.palletsvale || 0}</td>
@@ -12359,7 +12366,7 @@ function mostrarCamionesPorProveedorBar(proveedor) {
       <tr>
         <td style="padding:5px 6px;">${r.fecha || '—'}</td>
         <td style="padding:5px 6px;">${r.hora || '—'}</td>
-        <td style="padding:5px 6px;">${r.patente || '—'}</td>
+        <td style="padding:5px 6px;">${escH(r.patente || '—')}</td>
         <td style="padding:5px 6px;"><span class="badge badge-blue">${(r.deposito||'—').replace('DEPOSITO','Depósito').replace('CENTRO LOGISTICO','Centro Logístico')}</span></td>
         <td style="padding:5px 6px;text-align:center;">${r.pallets || 0}</td>
         <td style="padding:5px 6px;text-align:center;">${r.palletsdev || 0}</td>
@@ -12443,10 +12450,10 @@ function renderListaRechazos() {
         ${tmpRechazos.map((r,i) => `
           <tr style="border-bottom:1px solid var(--border);">
             <td style="padding:7px 10px;color:var(--accent);">${r.codigo}</td>
-            <td style="padding:7px 10px;">${r.desc}</td>
+            <td style="padding:7px 10px;">${escH(r.desc)}</td>
             <td style="padding:7px 10px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text2);">${r.codbar}</td>
             <td style="padding:7px 10px;">${r.cantidad}</td>
-            <td style="padding:7px 10px;color:var(--warning);">${r.motivo}</td>
+            <td style="padding:7px 10px;color:var(--warning);">${escH(r.motivo)}</td>
             <td style="padding:7px 10px;"><button class="btn btn-ghost btn-sm" onclick="quitarRechazo(${i})">✕</button></td>
           </tr>`).join('')}
       </tbody>
@@ -12588,7 +12595,7 @@ function renderCamiones() {
     <tr class="${r.id === camionRecienAgregado ? 'row-nueva' : ''}">
       <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;">${r.fecha}</td>
       <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent);">${r.hora}</td>
-      <td><strong>${r.patente}</strong></td>
+      <td><strong>${escH(r.patente)}</strong></td>
       <td style="color:var(--text2);font-size:12px;">${r.transportista || '—'}</td>
       <td><span class="badge ${r.deposito==='DEPOSITO 15'?'badge-blue':r.deposito==='CENTRO LOGISTICO'?'badge-yellow':'badge-green'}">${r.deposito}</span></td>
       <td style="font-family:'IBM Plex Mono',monospace;">${r.pallets||0}</td>
@@ -12731,7 +12738,7 @@ function renderBajasDeposito() {
       <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;">${r.fecha}</td>
       <td><span class="badge ${r.deposito==='DEPOSITO 15'?'badge-blue':r.deposito==='CENTRO LOGISTICO'?'badge-yellow':'badge-green'}">${r.deposito}</span></td>
       <td style="color:var(--accent);font-family:'IBM Plex Mono',monospace;">${r.codigo}</td>
-      <td>${r.desc}</td>
+      <td>${escH(r.desc)}</td>
       <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text2);">${r.codbar}</td>
       <td style="font-family:'IBM Plex Mono',monospace;">${r.cantidad}</td>
       <td style="font-family:'IBM Plex Mono',monospace;color:var(--accent3);">${r.importe ? '$' + r.importe.toFixed(2) : '—'}</td>
@@ -13692,10 +13699,10 @@ function renderBajasPV() {
   tbody.innerHTML = data.map(r => `
     <tr>
       <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;">${r.fecha}</td>
-      <td><strong>${r.chofer}</strong></td>
+      <td><strong>${escH(r.chofer)}</strong></td>
       <td><span class="badge badge-yellow">${r.zona}</span></td>
       <td style="color:var(--accent);font-family:'IBM Plex Mono',monospace;">${r.codigo}</td>
-      <td>${r.desc}</td>
+      <td>${escH(r.desc)}</td>
       <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text2);">${r.codbar}</td>
       <td style="font-family:'IBM Plex Mono',monospace;">${r.cantidad}</td>
       <td style="font-family:'IBM Plex Mono',monospace;color:var(--accent3);">${r.importe ? '$' + r.importe.toFixed(2) : '—'}</td>
@@ -13766,7 +13773,7 @@ function renderListaRechazoPV() {
   el.innerHTML = `<div style="background:var(--surface2);border-radius:8px;padding:10px;margin-bottom:8px;">
     ${tmpItemsRechazoPV.map((it,i) => `
       <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
-        <span style="font-size:13px;"><code style="font-size:11px;background:#fff;padding:2px 5px;border-radius:3px;">${it.codigo}</code> ${it.desc}</span>
+        <span style="font-size:13px;"><code style="font-size:11px;background:#fff;padding:2px 5px;border-radius:3px;">${escH(it.codigo)}</code> ${escH(it.desc)}</span>
         <span style="font-size:12px;font-family:'IBM Plex Mono',monospace;">${it.cantidad} uds ${it.importe ? '/ $'+it.importe.toFixed(2) : ''}</span>
         <button onclick="tmpItemsRechazoPV.splice(${i},1);renderListaRechazoPV()"
           style="background:none;border:none;cursor:pointer;color:var(--portal-red);font-size:14px;">✕</button>
@@ -13865,14 +13872,14 @@ function renderRechazoPV() {
   tbody.innerHTML = data.map(r => `
     <tr>
       <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;">${r.fecha}</td>
-      <td><strong>${r.chofer||'—'}</strong></td>
+      <td><strong>${escH(r.chofer||'—')}</strong></td>
       <td><span class="badge badge-yellow">${r.zona||'—'}</span></td>
-      <td style="color:var(--text2);font-size:12px;">${r.cliente||'—'}</td>
+      <td style="color:var(--text2);font-size:12px;">${escH(r.cliente||'—')}</td>
       <td style="color:var(--accent);font-family:'IBM Plex Mono',monospace;font-size:11px;">${r.codigo}</td>
-      <td>${r.desc}</td>
+      <td>${escH(r.desc)}</td>
       <td style="font-family:'IBM Plex Mono',monospace;">${r.cantidad}</td>
       <td style="font-family:'IBM Plex Mono',monospace;color:#e67e22;">${r.importe ? '$'+Number(r.importe).toFixed(2) : '—'}</td>
-      <td><span style="font-size:11px;background:#fef3e2;color:#e67e22;padding:2px 7px;border-radius:4px;">${r.motivo||'—'}</span></td>
+      <td><span style="font-size:11px;background:#fef3e2;color:#e67e22;padding:2px 7px;border-radius:4px;">${escH(r.motivo||'—')}</span></td>
       <td><button class="btn btn-ghost btn-sm" onclick="eliminarRechazoPV('${r.id}')">✕</button></td>
     </tr>`).join('');
 }
@@ -14482,7 +14489,7 @@ function histDrillDown(tipo) {
     title.textContent = `Detalle de camiones recibidos (${rangoLabel})`;
     body.innerHTML = tbl(
       ['Fecha','Patente','Proveedor','Depósito','Pallets','Rechazos'],
-      histFilteredCamiones.map(r => [r.fecha, `<strong>${r.patente}</strong>`, r.transportista||'—', `<span class="badge badge-blue">${r.deposito}</span>`, r.pallets||0, r.rechazos?.length ? `<span class="badge badge-red">${r.rechazos.length}</span>` : '<span class="badge badge-green">0</span>'])
+      histFilteredCamiones.map(r => [r.fecha, `<strong>${escH(r.patente)}</strong>`, r.transportista||'—', `<span class="badge badge-blue">${escH(r.deposito)}</span>`, r.pallets||0, r.rechazos?.length ? `<span class="badge badge-red">${r.rechazos.length}</span>` : '<span class="badge badge-green">0</span>'])
     );
   } else if (tipo === 'baja_dep') {
     title.textContent = `Detalle bajas depósito (${rangoLabel})`;
@@ -14674,7 +14681,7 @@ function itemsTableHTML(items, prefix) {
         ${items.map((r,i) => `
           <tr style="border-bottom:1px solid var(--border);">
             <td style="padding:7px 10px;color:var(--accent);">${r.codigo}</td>
-            <td style="padding:7px 10px;">${r.desc}</td>
+            <td style="padding:7px 10px;">${escH(r.desc)}</td>
             <td style="padding:7px 10px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text2);">${r.codbar}</td>
             <td style="padding:7px 10px;">${r.cantidad}</td>
             <td style="padding:7px 10px;color:var(--accent3);">${r.importe ? '$' + r.importe.toFixed(2) : '—'}</td>
@@ -14822,7 +14829,7 @@ function fvRender() {
               <div>
                 <div style="font-weight:700;font-size:13px;color:var(--text);">${v.dom}</div>
                 <div style="font-size:11px;color:var(--portal-red);">${diasText}</div>
-                <div style="font-size:11px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;">${v.desc}</div>
+                <div style="font-size:11px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;">${escH(v.desc)}</div>
               </div>
             </div>`;
           }).join('')}
@@ -14863,7 +14870,7 @@ function fvRender() {
       return `<tr style="background:${v.estado==='vencido'?'rgba(192,57,43,0.04)':v.estado==='urgente'?'rgba(192,57,43,0.02)':''}">
         <td><span class="badge badge-blue" style="font-family:'IBM Plex Mono',monospace;">${v.id}</span></td>
         <td><button type="button" class="patente-btn" onclick="flotaGaleriaAbrir(this.dataset.patente, this.dataset.desc)" data-patente="${v.dom}" data-desc="${String(v.desc || '').replace(/"/g, '&quot;')}" title="Ver fotos del vehículo">${v.dom}</button></td>
-        <td style="font-size:12px;color:var(--text);">${v.desc}</td>
+        <td style="font-size:12px;color:var(--text);">${escH(v.desc)}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text2);">${ultServFmt}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--text2);">${v.proxKm ? Number(v.proxKm).toLocaleString('es-AR') + ' km' : '—'}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:${v.dias!==null&&v.dias<=30?'700':'400'};color:${v.dias!==null&&v.dias<=30?'var(--portal-red)':'var(--text)'};">${vtvFmt}</td>
@@ -15085,7 +15092,7 @@ function fvAbrirEdicion(id) {
       list.innerHTML = hist.map(h => `
         <div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid #f0f2f5;font-size:11px;">
           <span style="font-family:'IBM Plex Mono',monospace;color:var(--portal-navy);font-weight:700;">${h.vtv}</span>
-          <span style="color:var(--text3);">${new Date(h.ts).toLocaleDateString('es-AR')} — ${h.obs||'Sin observación'}</span>
+          <span style="color:var(--text3);">${new Date(h.ts).toLocaleDateString('es-AR')} — ${escH(h.obs||'Sin observación')}</span>
         </div>`).join('');
     } else {
       wrap.style.display = 'none';
@@ -15257,7 +15264,7 @@ function snRender() {
               <div>
                 <div style="font-weight:700;font-size:13px;color:var(--text);">${v.dom}</div>
                 <div style="font-size:11px;color:var(--portal-red);">${diasText}</div>
-                <div style="font-size:11px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;">${v.desc}</div>
+                <div style="font-size:11px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;">${escH(v.desc)}</div>
               </div>
             </div>`;
           }).join('')}
@@ -15294,7 +15301,7 @@ function snRender() {
       return `<tr style="background:${v.estado==='vencido'?'rgba(192,57,43,0.04)':v.estado==='urgente'?'rgba(192,57,43,0.02)':''}">
         <td><span class="badge badge-green" style="font-family:'IBM Plex Mono',monospace;">${v.id}</span></td>
         <td><button type="button" class="patente-btn" onclick="flotaGaleriaAbrir(this.dataset.patente, this.dataset.desc)" data-patente="${v.dom}" data-desc="${String(v.desc || '').replace(/"/g, '&quot;')}" title="Ver fotos del vehículo">${v.dom}</button></td>
-        <td style="font-size:12px;color:var(--text);">${v.desc}</td>
+        <td style="font-size:12px;color:var(--text);">${escH(v.desc)}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:${v.dias!==null&&v.dias<=30?'700':'400'};color:${v.dias!==null&&v.dias<=30?'var(--portal-red)':'var(--text)'};">${vtoFmt}</td>
         <td>${diasCell}</td>
         <td><span style="display:inline-flex;align-items:center;gap:5px;background:${est.bg};color:${est.color};border:1.5px solid ${est.border}33;border-radius:5px;padding:3px 10px;font-size:11px;font-weight:700;letter-spacing:.4px;">${est.label}</span></td>
@@ -15458,7 +15465,7 @@ function snAbrirEdicion(id) {
       list.innerHTML = hist.map(h => `
         <div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid #f0f2f5;font-size:11px;">
           <span style="font-family:'IBM Plex Mono',monospace;color:#38a169;font-weight:700;">${h.vto}</span>
-          <span style="color:var(--text3);">${new Date(h.ts).toLocaleDateString('es-AR')} — ${h.obs||'Sin observación'}</span>
+          <span style="color:var(--text3);">${new Date(h.ts).toLocaleDateString('es-AR')} — ${escH(h.obs||'Sin observación')}</span>
         </div>`).join('');
     } else {
       wrap.style.display = 'none';
@@ -16529,7 +16536,7 @@ function cfgRenderZonas() {
       onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background=''">
       <div style="display:flex;align-items:center;gap:8px;">
         <div style="flex:1;min-width:0;">
-          <div style="font-size:12px;font-weight:700;color:var(--portal-navy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${z.nombre}</div>
+          <div style="font-size:12px;font-weight:700;color:var(--portal-navy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escH(z.nombre)}</div>
           <div style="font-size:10px;color:var(--text3);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${z.lugares||''} ${z.km?'· '+z.km+' km':''}</div>
         </div>
         <button data-zona-edit="${i}" style="background:#f0f4fa;border:1px solid #dde1e9;border-radius:5px;cursor:pointer;color:var(--portal-navy);font-size:12px;padding:4px 8px;" title="Editar">Editar</button>
@@ -16726,7 +16733,7 @@ function sucRenderTabla() {
       <td style="font-size:12px;">${r.p2||'—'}</td>
       <td style="font-size:12px;">${r.p3||'—'}</td>
       <td><span class="badge badge-orange" style="white-space:nowrap;font-size:11px;">${r.sucursal||'—'}</span>${r.origen==='tms'?' <span class="badge badge-blue" title="Cargado desde el TMS (Hoja de Ruta)" style="font-size:10px;">TMS</span>':''}</td>
-      <td style="font-size:12px;color:var(--text2);">${r.obs||'—'}</td>
+      <td style="font-size:12px;color:var(--text2);">${escH(r.obs||'—')}</td>
       <td><button class="btn btn-ghost btn-sm" onclick="sucEliminar(${i})" title="Eliminar">✕</button></td>
     </tr>
   `).join('');
@@ -16947,7 +16954,7 @@ function renderListaProductosExtra() {
   cont.innerHTML = PRODUCTOS_EXTRA.map((p,i) => `
     <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #f0f2f5;">
       <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--portal-navy);min-width:52px;">${p.codigo}</span>
-      <span style="font-size:12px;flex:1;">${p.desc}</span>
+      <span style="font-size:12px;flex:1;">${escH(p.desc)}</span>
       <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text3);">${p.codbar}</span>
       <button onclick="eliminarProductoExtra(${i})" style="background:none;border:none;cursor:pointer;color:var(--danger);font-size:13px;">✕</button>
     </div>`).join('');
@@ -17056,8 +17063,8 @@ function planillaRender() {
             onmouseover="this.style.borderColor='${est.color}'" onmouseout="this.style.borderColor='${est.color}30'">
             <div style="flex:1;min-width:0;">
               <div style="font-size:12px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.sucursal || '(sin nombre)'}</div>
-              ${e.obs ? `<div style="font-size:10px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.obs}</div>` : ''}
-              ${e.nota ? `<div style="font-size:10px;color:var(--text3);">${e.nota}</div>` : ''}
+              ${e.obs ? `<div style="font-size:10px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escH(e.obs)}</div>` : ''}
+              ${e.nota ? `<div style="font-size:10px;color:var(--text3);">${escH(e.nota)}</div>` : ''}
             </div>
             <span style="font-size:10px;font-weight:700;color:${est.color};white-space:nowrap;">${est.label}</span>
           </div>`;
@@ -21851,7 +21858,7 @@ function enviosRenderStaging(tab) {
   cont.innerHTML = itemsVisibles.map((it, i) => `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;">
       <span style="font-family:'IBM Plex Mono',monospace;color:var(--accent);flex-shrink:0;">${it.codigo}</span>
-      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);">${it.desc}</span>
+      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);">${escH(it.desc)}</span>
       <span style="font-family:'IBM Plex Mono',monospace;color:var(--text2);flex-shrink:0;">${it.cantidad} uds</span>
       <span style="font-family:'IBM Plex Mono',monospace;color:var(--accent3);flex-shrink:0;">$${it.importe.toLocaleString('es-AR',{maximumFractionDigits:0})}</span>
       <button class="btn btn-ghost btn-sm" onclick="enviosQuitarStaging('${tab}', ${i})" style="flex-shrink:0;">✕</button>
